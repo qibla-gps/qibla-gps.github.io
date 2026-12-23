@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Qibla Compass</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕋</text></svg>">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+#app{container-type:inline-size;display:flex;flex-direction:column;height:100dvh;max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);text-align:center}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;font-size:14px;font-weight:600}
+header div{display:flex;align-items:center;gap:8px}
+.bars{display:inline-flex;align-items:flex-end;gap:2px;height:13px}
+.bars i{width:3px;border-radius:1px;background:#3a3a3c}
+.bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:7px}.bars i:nth-child(3){height:10px}.bars i:nth-child(4){height:13px}
+#dialBox{flex:1;min-height:0;margin-top:4cqw}
+#compass{width:100%;height:100%;overflow:visible;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
+#heading{font-size:min(20cqw,11dvh);font-weight:200;line-height:1.2;white-space:nowrap}
+#info{font-size:min(4cqw,2.2dvh);line-height:1.7;white-space:pre-line;margin-top:2cqw}
+#note{font-size:3.5cqw;color:#8e8e93;min-height:3em;padding:1cqw 4cqw}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <span id="clock">--:--</span>
+    <div role="status">
+      <span id="gpsText" style="color:#8e8e93">GPS off</span>
+      <span class="bars" id="bars"><i></i><i></i><i></i><i></i></span>
+      <span id="battery"></span>
+    </div>
+  </header>
+
+  <div id="dialBox">
+    <svg id="compass" viewBox="-295 -270 590 550" aria-label="Compass dial">
+      <path id="arc" fill="#fe0000"/>
+      <g id="dial"></g>
+      <line y1="-261" y2="-170" stroke="#fff" stroke-width="6"/>
+      <path d="M-111 0H111M0-111V111" stroke="#aaa" stroke-width="1"/>
+      <g id="bubble" style="mix-blend-mode:screen"><circle r="65" fill="#202020"/><path d="M-16 0H16M0-16V16" stroke="#aaa" stroke-width="1.5"/></g>
+    </svg>
+  </div>
+
+  <div id="heading">0° N</div>
+  <div id="info">Finding your location</div>
+  <div id="note" role="status"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const rad = d => d * Math.PI / 180;
+const norm = d => (d % 360 + 360) % 360;
+const delta = (a, b) => (a - b + 540) % 360 - 180;
+const KAABA = { lat: 21.4225, lon: 39.8262 };
+let target = 0, shown = 0, qibla = null, sensor = false, wasAligned = false, place = '', placeAt = null;
+
+/* Dial */
+function add(tag, attrs, text, parent = $('dial')) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (text !== undefined) el.textContent = text;
+  return parent.appendChild(el);
+}
+for (let a = 0; a < 360; a += 2) {
+  const major = a % 30 === 0;
+  add('line', { y1: major ? -200 : -198, y2: -170, stroke: '#fff', 'stroke-width': major ? 6 : 1.6, transform: `rotate(${a})` });
+}
+const labels = [];
+function label(angle, r, text, size, color, weight = 400, parent) {
+  const x = r * Math.sin(rad(angle)), y = -r * Math.cos(rad(angle));
+  const el = add('text', { x, y, fill: color, 'font-size': size, 'font-weight': weight, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, text, parent);
+  const item = { el, x, y, angle };
+  labels.push(item);
+  return item;
+}
+const degrees = [];
+for (let a = 0; a < 360; a += 30) degrees.push(label(a, 245, a, 23, '#aaa'));
+['N', 'E', 'S', 'W'].forEach((t, i) => label(i * 90, 137, t, 40, '#fff'));
+add('path', { d: 'M-10-202H10L0-222Z', fill: '#fe0000' });
+
+/* Locked Qibla marker */
+const mark = add('g', { display: 'none' });
+const markLine = add('line', { y1: -228, y2: -170, stroke: '#fff', 'stroke-width': 5 }, undefined, mark);
+let markLabel = null;
+function setMark() {
+  mark.removeAttribute('display');
+  markLine.setAttribute('transform', `rotate(${qibla})`);
+  if (markLabel) { markLabel.el.remove(); labels.splice(labels.indexOf(markLabel), 1); }
+  markLabel = label(qibla, 260, qibla.toFixed(1), 29, '#fff', 700, mark);
+  // Hide the nearby 30° number so they do not overlap
+  degrees.forEach(d => d.el.style.display = Math.abs(delta(d.angle, qibla)) < 13 ? 'none' : '');
+}
+
+function sector(diff) {
+  const p = (r, a) => `${r * Math.sin(rad(a))} ${-r * Math.cos(rad(a))}`;
+  const s = diff > 0 ? 1 : 0;
+  return `M${p(170, 0)}A170 170 0 0 ${s} ${p(170, diff)}L${p(116, diff)}A116 116 0 0 ${1 - s} ${p(116, 0)}Z`;
+}
+
+function frame() {
+  shown += delta(target, shown) * 0.18;
+  const h = norm(shown);
+  $('dial').setAttribute('transform', `rotate(${-h})`);
+  labels.forEach(l => l.el.setAttribute('transform', `rotate(${h} ${l.x} ${l.y})`));
+  const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  $('heading').textContent = `${(Math.round(h * 10) % 3600 / 10).toFixed(1)}° ${points[Math.round(h / 45) % 8]}`;
+  if (qibla !== null) {
+    const diff = delta(qibla, h), aligned = Math.abs(diff) <= 1;
+    $('arc').setAttribute('d', aligned ? '' : sector(diff));
+    markLine.setAttribute('stroke', aligned ? '#30d158' : '#fff');
+    markLabel.el.setAttribute('fill', aligned ? '#30d158' : '#fff');
+    if (aligned && !wasAligned && sensor) navigator.vibrate?.(80);
+    wasAligned = aligned;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* Location */
+function dms(v, pos, neg) {
+  const t = Math.round(Math.abs(v) * 3600);
+  return `${Math.floor(t / 3600)}°${Math.floor(t / 60) % 60}′${t % 60}″ ${v >= 0 ? pos : neg}`;
+}
+function findPlace(lat, lon) {
+  if (placeAt && Math.hypot(lat - placeAt[0], lon - placeAt[1]) < 0.02) return;
+  placeAt = [lat, lon];
+  fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)
+    .then(r => r.json()).then(d => place = d.city || d.locality || d.principalSubdivision || '')
+    .catch(() => placeAt = null);
+}
+function setLocation(c) {
+  const lat = c.latitude, lon = c.longitude;
+  const p1 = rad(lat), p2 = rad(KAABA.lat), dl = rad(KAABA.lon - lon);
+  const q = norm(Math.atan2(Math.sin(dl), Math.cos(p1) * Math.tan(p2) - Math.sin(p1) * Math.cos(dl)) * 180 / Math.PI);
+  if (qibla === null || Math.abs(delta(q, qibla)) > 0.05) { qibla = q; setMark(); }
+  findPlace(lat, lon);
+  $('info').textContent = [`${dms(lat, 'N', 'S')}  ${dms(lon, 'E', 'W')}`, place,
+    c.altitude === null ? '' : `${Math.round(c.altitude)}m Elevation`].filter(Boolean).join('\n');
+}
+function gps(text, level, color) {
+  $('gpsText').textContent = text;
+  $('gpsText').style.color = color;
+  [...$('bars').children].forEach((b, i) => b.style.background = i < level ? color : '');
+}
+function startGPS() {
+  if (!navigator.geolocation) return gps('No GPS', 0, '#ff453a');
+  gps('Searching', 1, '#ffd60a');
+  navigator.geolocation.watchPosition(({ coords: c }) => {
+    const m = c.accuracy;
+    const [word, level, color] = m <= 10 ? ['Strong', 4, '#30d158'] : m <= 30 ? ['Good', 3, '#30d158']
+      : m <= 100 ? ['Fair', 2, '#ffd60a'] : ['Weak', 1, '#ff9f0a'];
+    gps(`GPS ${word} ±${Math.round(m)} m`, level, color);
+    setLocation(c);
+  }, err => {
+    gps(err.code === 1 ? 'GPS blocked' : 'No signal', 0, '#ff453a');
+    $('note').textContent = err.code === 1 ? 'Allow location access, then reload.' : 'Move near a window or outdoors.';
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+
+/* Compass sensor */
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha !== null) h = 360 - e.alpha;
+  if (h === null) return;
+  sensor = true;
+  $('note').textContent = e.webkitCompassAccuracy > 25 ? 'Move your phone in a figure 8 to calibrate.' : '';
+  target = norm(h + (screen.orientation?.angle || 0));
+  const clamp = v => Math.max(-35, Math.min(35, v || 0));
+  $('bubble').setAttribute('transform', `translate(${clamp(e.gamma)} ${clamp(e.beta)})`);
+}
+let listening = false;
+function listen() {
+  if (listening) return;
+  listening = true;
+  window.addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', onOrient);
+  setTimeout(() => { if (!sensor) $('note').textContent = 'No compass sensor found.'; }, 3000);
+}
+startGPS();
+if (typeof window.DeviceOrientationEvent?.requestPermission === 'function') {
+  $('note').textContent = 'Tap anywhere to turn on the compass.';
+  const ask = async () => {
+    try {
+      if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error();
+      document.removeEventListener('click', ask);
+      $('note').textContent = '';
+      listen();
+    } catch {
+      $('note').textContent = 'Motion access denied. Close the page, reopen it and tap Allow.';
+    }
+  };
+  document.addEventListener('click', ask);
+} else listen();
+
+/* Drag when there is no sensor */
+let lastX = null;
+$('compass').onpointerdown = e => { lastX = e.clientX; $('compass').setPointerCapture(e.pointerId); };
+$('compass').onpointermove = e => { if (lastX !== null && !sensor) { target = norm(target - (e.clientX - lastX) * 0.6); lastX = e.clientX; } };
+$('compass').onpointerup = $('compass').onpointercancel = () => lastX = null;
+
+/* Status bar */
+const tick = () => $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+tick(); setInterval(tick, 1000);
+navigator.getBattery?.().then(b => {
+  const show = () => $('battery').textContent = `${Math.round(b.level * 100)}%`;
+  show(); b.onlevelchange = show;
+});
+</script>
+</body>
+</html>
