@@ -2,27 +2,45 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<title>Qibla Compass</title>
-<meta name="description" content="Online Qibla compass: find the direction of the Kaaba using your phone's GPS and compass.">
+
+<title>Qibla Compass Online: Live Qibla Direction by GPS | Kibla GPS</title>
+<meta name="description" content="Use this online Qibla compass to see the direction of the Kaaba from your location. Allow location and motion access and hold your phone flat.">
+<link rel="canonical" href="https://qibla-gps.github.io/compass/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kibla GPS">
+<meta property="og:title" content="Online Qibla Compass | Kibla GPS">
+<meta property="og:description" content="See the Qibla direction from your location on your phone.">
+<meta property="og:url" content="https://qibla-gps.github.io/compass/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Kibla GPS Qibla Compass","alternateName":["Qibla Compass","Qibla Finder"],"url":"https://qibla-gps.github.io/compass/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕋</text></svg>">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,Roboto,sans-serif;user-select:none;-webkit-user-select:none}
-#app{container-type:inline-size;display:flex;flex-direction:column;height:100dvh;max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);text-align:center}
+html,body{overflow-x:hidden;background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,Roboto,sans-serif}
+#app{container-type:inline-size;display:flex;flex-direction:column;height:calc(100vh - 40px);height:calc(100svh - 40px);max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) 0 0;text-align:center;user-select:none;-webkit-user-select:none}
 header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;font-size:14px;font-weight:600}
 header div{display:flex;align-items:center;gap:8px}
 .bars{display:inline-flex;align-items:flex-end;gap:2px;height:13px}
 .bars i{width:3px;border-radius:1px;background:#3a3a3c}
 .bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:7px}.bars i:nth-child(3){height:10px}.bars i:nth-child(4){height:13px}
 #dialBox{flex:1;min-height:0;margin-top:4cqw}
-#compass{width:100%;height:100%;overflow:visible;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
-#heading{font-size:min(20cqw,11dvh);font-weight:200;line-height:1.2;white-space:nowrap}
-#info{font-size:min(4cqw,2.2dvh);line-height:1.7;white-space:pre-line;margin-top:2cqw}
+#compass{width:100%;height:100%;overflow:visible;touch-action:pan-y;outline:none;-webkit-tap-highlight-color:transparent}
+#heading{font-size:min(20cqw,11vh);font-weight:200;line-height:1.2;white-space:nowrap}
+#info{font-size:min(4cqw,2.2vh);line-height:1.7;white-space:pre-line;margin-top:2cqw}
 #note{font-size:3.5cqw;color:#8e8e93;min-height:3em;padding:1cqw 4cqw}
+.more{display:block;height:40px;line-height:40px;text-align:center;font-size:14px;color:#8e8e93}
+article{max-width:430px;margin:0 auto;padding:24px 20px calc(32px + env(safe-area-inset-bottom));line-height:1.6;color:#d1d1d6}
+article h1{font-size:24px;color:#fff;margin-bottom:8px}
+article h2{font-size:18px;color:#fff;margin:24px 0 8px}
+article ol{padding-left:20px}
+article a{color:#30d158}
 </style>
 </head>
 <body>
@@ -37,7 +55,7 @@ header div{display:flex;align-items:center;gap:8px}
   </header>
 
   <div id="dialBox">
-    <svg id="compass" viewBox="-295 -270 590 550" aria-label="Compass dial">
+    <svg id="compass" viewBox="-295 -270 590 550" aria-label="Qibla compass dial">
       <path id="arc" fill="#fe0000"/>
       <g id="dial"></g>
       <line y1="-261" y2="-170" stroke="#fff" stroke-width="6"/>
@@ -50,6 +68,28 @@ header div{display:flex;align-items:center;gap:8px}
   <div id="info">Finding your location</div>
   <div id="note" role="status"></div>
 </main>
+
+<a class="more" href="#help">How to use this Qibla compass</a>
+
+<article id="help">
+  <h1>Online Qibla Compass</h1>
+  <p>This Qibla compass uses your location and your phone's motion sensors to show which way to face for prayer, toward the Kaaba in Makkah.</p>
+
+  <h2>How to find the Qibla direction</h2>
+  <ol>
+    <li>Allow location and motion access.</li>
+    <li>Hold your phone flat.</li>
+    <li>Turn until the Qibla marker lines up with the top of the dial and turns green.</li>
+  </ol>
+
+  <h2>Is the Qibla compass not moving?</h2>
+  <p>Check that location and motion access are allowed, then reload the page. Use a phone, because most computers have no compass sensor.</p>
+
+  <h2>Is the direction wrong?</h2>
+  <p>Move away from metal, magnets and electronics. Remove a magnetic phone case, move the phone in a figure 8 and hold it flat.</p>
+
+  <p style="margin-top:24px"><a href="/">Kibla GPS home</a></p>
+</article>
 
 <script>
 const $ = id => document.getElementById(id);
